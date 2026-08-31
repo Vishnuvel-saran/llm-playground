@@ -38,6 +38,7 @@ class GenerateResponse(BaseModel):
     total_tokens: int
     estimated_cost: float
     parameters: Dict[str, Any]
+    sampling_params_applied: Optional[Dict[str, bool]] = None
     error: Optional[str] = None
 
 

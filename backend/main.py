@@ -127,6 +127,7 @@ async def generate(request: GenerateRequest) -> GenerateResponse:
             "context_limit": request.context_limit,
             "max_output_tokens": request.max_output_tokens,
         },
+        sampling_params_applied=result.get("sampling_params_applied"),
     )
 
 

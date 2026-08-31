@@ -66,12 +66,18 @@ def call_gemini_api(
             prompt, context_limit
         )
 
-        # Build generation config
-        generation_config = genai.types.GenerationConfig(
-            temperature=temperature,
-            top_k=top_k,
-            max_output_tokens=max_output_tokens,
-        )
+        # Build generation config. Only include temperature/top_k if this
+        # model actually supports them — Gemini 3.6+ Flash models silently
+        # drop these fields, so we don't bother sending them (and it keeps
+        # the "parameters actually applied" reporting honest).
+        model_config = get_model_config(model)
+        config_kwargs = {"max_output_tokens": max_output_tokens}
+        if model_config.get("supports_temp", True):
+            config_kwargs["temperature"] = temperature
+        if model_config.get("supports_top_k", True):
+            config_kwargs["top_k"] = top_k
+
+        generation_config = genai.types.GenerationConfig(**config_kwargs)
 
         # Initialize model
         model_obj = genai.GenerativeModel(model)
@@ -93,7 +99,6 @@ def call_gemini_api(
         total_tokens = input_tokens + output_tokens
 
         # Calculate cost
-        model_config = get_model_config(model)
         pricing = model_config.get("pricing", {})
         input_cost = (input_tokens / 1_000_000) * pricing.get("input_per_million", 0)
         output_cost = (output_tokens / 1_000_000) * pricing.get("output_per_million", 0)
@@ -110,6 +115,10 @@ def call_gemini_api(
             "truncation_note": f"Input truncated to {context_limit} tokens"
             if was_truncated
             else None,
+            "sampling_params_applied": {
+                "temperature": model_config.get("supports_temp", True),
+                "top_k": model_config.get("supports_top_k", True),
+            },
         }
 
         return result

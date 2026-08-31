@@ -1,0 +1,260 @@
+diff --git a/backend/config.py b/backend/config.py
+index 8add04a..88ea82a 100644
+--- a/backend/config.py
++++ b/backend/config.py
+@@ -5,9 +5,18 @@ Configuration and defaults for LLM Parameter Playground.
+ from typing import Dict, Any
+ 
+ # Gemini model configurations
++#
++# NOTE ON SAMPLING PARAMETERS: as of the Gemini 3.x generation, Google has
++# removed support for temperature/top_p/top_k as generation parameters
++# (Gemini 3.6 Flash onward silently ignores them; see Google's migration
++# guidance at https://ai.google.dev/gemini-api/docs/latest-model). That's
++# why cranking temperature/top_k on those models had no visible effect.
++# They're kept here (marked as unsupported) so the UI can show why, and the
++# Gemini 2.5 models are included because they still honor these parameters
++# and are what this playground needs to actually demonstrate the effect.
+ GEMINI_MODELS = {
+-    "models/gemini-3.6-flash": {
+-        "display_name": "Gemini 3.6 Flash",
++    "models/gemini-2.5-flash": {
++        "display_name": "Gemini 2.5 Flash",
+         "supports_temp": True,
+         "supports_top_k": True,
+         "supports_top_p": True,
+@@ -15,17 +24,17 @@ GEMINI_MODELS = {
+         "temp_min": 0.0,
+         "temp_max": 2.0,
+         "top_k_min": 1,
+-        "top_k_max": 100,
++        "top_k_max": 64,
+         "max_output_tokens_min": 1,
+         "max_output_tokens_max": 8000,
+         "context_window": 1000000,  # 1M tokens
+         "pricing": {
+-            "input_per_million": 0.075,
+-            "output_per_million": 0.3,
++            "input_per_million": 0.3,
++            "output_per_million": 2.5,
+         },
+     },
+-    "models/gemini-3.7-flash": {
+-        "display_name": "Gemini 3.7 Flash",
++    "models/gemini-2.5-flash-lite": {
++        "display_name": "Gemini 2.5 Flash-Lite",
+         "supports_temp": True,
+         "supports_top_k": True,
+         "supports_top_p": True,
+@@ -33,7 +42,7 @@ GEMINI_MODELS = {
+         "temp_min": 0.0,
+         "temp_max": 2.0,
+         "top_k_min": 1,
+-        "top_k_max": 100,
++        "top_k_max": 64,
+         "max_output_tokens_min": 1,
+         "max_output_tokens_max": 8000,
+         "context_window": 1000000,  # 1M tokens
+@@ -42,8 +51,8 @@ GEMINI_MODELS = {
+             "output_per_million": 0.4,
+         },
+     },
+-    "models/gemini-3.5-flash": {
+-        "display_name": "Gemini 3.5 Flash",
++    "models/gemini-2.5-pro": {
++        "display_name": "Gemini 2.5 Pro",
+         "supports_temp": True,
+         "supports_top_k": True,
+         "supports_top_p": True,
+@@ -51,19 +60,73 @@ GEMINI_MODELS = {
+         "temp_min": 0.0,
+         "temp_max": 2.0,
+         "top_k_min": 1,
++        "top_k_max": 64,
++        "max_output_tokens_min": 1,
++        "max_output_tokens_max": 8000,
++        "context_window": 1000000,  # 1M tokens
++        "pricing": {
++            "input_per_million": 1.25,
++            "output_per_million": 10.0,
++        },
++    },
++    "models/gemini-3.6-flash": {
++        "display_name": "Gemini 3.6 Flash (temp/top-k deprecated by Google)",
++        "supports_temp": False,
++        "supports_top_k": False,
++        "supports_top_p": False,
++        "supports_max_output_tokens": True,
++        "temp_min": 0.0,
++        "temp_max": 2.0,
++        "top_k_min": 1,
++        "top_k_max": 100,
++        "max_output_tokens_min": 1,
++        "max_output_tokens_max": 8000,
++        "context_window": 1000000,  # 1M tokens
++        "pricing": {
++            "input_per_million": 1.5,
++            "output_per_million": 7.5,
++        },
++    },
++    "models/gemini-3.7-flash": {
++        "display_name": "Gemini 3.7 Flash (temp/top-k deprecated by Google)",
++        "supports_temp": False,
++        "supports_top_k": False,
++        "supports_top_p": False,
++        "supports_max_output_tokens": True,
++        "temp_min": 0.0,
++        "temp_max": 2.0,
++        "top_k_min": 1,
++        "top_k_max": 100,
++        "max_output_tokens_min": 1,
++        "max_output_tokens_max": 8000,
++        "context_window": 1000000,  # 1M tokens
++        "pricing": {
++            "input_per_million": 0.75,
++            "output_per_million": 3.75,
++        },
++    },
++    "models/gemini-3.5-flash": {
++        "display_name": "Gemini 3.5 Flash (temp/top-k deprecated by Google)",
++        "supports_temp": False,
++        "supports_top_k": False,
++        "supports_top_p": False,
++        "supports_max_output_tokens": True,
++        "temp_min": 0.0,
++        "temp_max": 2.0,
++        "top_k_min": 1,
+         "top_k_max": 100,
+         "max_output_tokens_min": 1,
+         "max_output_tokens_max": 8000,
+         "context_window": 1000000,  # 1M tokens
+         "pricing": {
+-            "input_per_million": 0.05,
+-            "output_per_million": 0.15,
++            "input_per_million": 1.5,
++            "output_per_million": 9.0,
+         },
+     },
+ }
+ 
+ # Defaults
+-DEFAULT_MODEL = "models/gemini-3.6-flash"
++DEFAULT_MODEL = "models/gemini-2.5-flash"
+ DEFAULT_TEMPERATURE = 0.7
+ DEFAULT_TOP_K = 40
+ DEFAULT_CONTEXT_LIMIT = 8000  # tokens
+diff --git a/backend/llm.py b/backend/llm.py
+index 3f85268..e2f036b 100644
+--- a/backend/llm.py
++++ b/backend/llm.py
+@@ -66,12 +66,18 @@ def call_gemini_api(
+             prompt, context_limit
+         )
+ 
+-        # Build generation config
+-        generation_config = genai.types.GenerationConfig(
+-            temperature=temperature,
+-            top_k=top_k,
+-            max_output_tokens=max_output_tokens,
+-        )
++        # Build generation config. Only include temperature/top_k if this
++        # model actually supports them — Gemini 3.6+ Flash models silently
++        # drop these fields, so we don't bother sending them (and it keeps
++        # the "parameters actually applied" reporting honest).
++        model_config = get_model_config(model)
++        config_kwargs = {"max_output_tokens": max_output_tokens}
++        if model_config.get("supports_temp", True):
++            config_kwargs["temperature"] = temperature
++        if model_config.get("supports_top_k", True):
++            config_kwargs["top_k"] = top_k
++
++        generation_config = genai.types.GenerationConfig(**config_kwargs)
+ 
+         # Initialize model
+         model_obj = genai.GenerativeModel(model)
+@@ -93,7 +99,6 @@ def call_gemini_api(
+         total_tokens = input_tokens + output_tokens
+ 
+         # Calculate cost
+-        model_config = get_model_config(model)
+         pricing = model_config.get("pricing", {})
+         input_cost = (input_tokens / 1_000_000) * pricing.get("input_per_million", 0)
+         output_cost = (output_tokens / 1_000_000) * pricing.get("output_per_million", 0)
+@@ -110,6 +115,10 @@ def call_gemini_api(
+             "truncation_note": f"Input truncated to {context_limit} tokens"
+             if was_truncated
+             else None,
++            "sampling_params_applied": {
++                "temperature": model_config.get("supports_temp", True),
++                "top_k": model_config.get("supports_top_k", True),
++            },
+         }
+ 
+         return result
+diff --git a/backend/main.py b/backend/main.py
+index cf22e49..a6c6b07 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -127,6 +127,7 @@ async def generate(request: GenerateRequest) -> GenerateResponse:
+             "context_limit": request.context_limit,
+             "max_output_tokens": request.max_output_tokens,
+         },
++        sampling_params_applied=result.get("sampling_params_applied"),
+     )
+ 
+ 
+diff --git a/backend/models.py b/backend/models.py
+index 92b79a4..7f8c14a 100644
+--- a/backend/models.py
++++ b/backend/models.py
+@@ -38,6 +38,7 @@ class GenerateResponse(BaseModel):
+     total_tokens: int
+     estimated_cost: float
+     parameters: Dict[str, Any]
++    sampling_params_applied: Optional[Dict[str, bool]] = None
+     error: Optional[str] = None
+ 
+ 
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index c0dbc49..0a1028b 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -86,6 +86,7 @@ function App() {
+         output_tokens: response.data.output_tokens,
+         total_tokens: response.data.total_tokens,
+         estimated_cost: response.data.estimated_cost,
++        sampling_params_applied: response.data.sampling_params_applied,
+       })
+ 
+       // Add to history
+diff --git a/frontend/src/components/MetricsDisplay.jsx b/frontend/src/components/MetricsDisplay.jsx
+index 51ef9f3..c9a5920 100644
+--- a/frontend/src/components/MetricsDisplay.jsx
++++ b/frontend/src/components/MetricsDisplay.jsx
+@@ -3,6 +3,13 @@ import React from 'react'
+ function MetricsDisplay({ metrics }) {
+   if (!metrics) return null
+ 
++  const applied = metrics.sampling_params_applied
++  const ignoredParams = applied
++    ? Object.entries(applied)
++        .filter(([, wasApplied]) => !wasApplied)
++        .map(([name]) => name)
++    : []
++
+   return (
+     <div className="metrics-panel">
+       <div className="metric">
+@@ -29,6 +36,12 @@ function MetricsDisplay({ metrics }) {
+         <div className="metric-label">Estimated Cost</div>
+         <div className="metric-value">${metrics.estimated_cost.toFixed(6)}</div>
+       </div>
++
++      {ignoredParams.length > 0 && (
++        <div className="control-warning" style={{ marginTop: '8px' }}>
++          ⚠️ This model ignored: {ignoredParams.join(', ')} (not supported for this model)
++        </div>
++      )}
+     </div>
+   )
+ }
