@@ -25,8 +25,10 @@ The LLM Parameter Playground lets you:
 
 - **Frontend:** React + Vite
 - **Backend:** FastAPI + Python
-- **LLM:** Google Gemini API
+- **LLM:** [OpenRouter](https://openrouter.ai) — one API key, one OpenAI-compatible endpoint, access to models from many providers (Meta, Mistral, Alibaba/Qwen, Google, etc.)
 - **Language:** Python (backend), JavaScript (frontend)
+
+> **Why OpenRouter instead of calling Gemini directly?** Google now blocks fresh API keys/projects from most Gemini 2.x models ahead of their official shutdown, and Gemini 3.5/3.6/3.7 Flash have deprecated `temperature`/`top_p`/`top_k` entirely — they're silently ignored, which defeats the point of this playground. OpenRouter forwards these parameters to whichever underlying model actually supports them, so the default models here (Llama 3.1, Mistral, Qwen) reliably show the effect. A couple of Gemini models are still listed for comparison, but they aren't the default.
 
 ---
 
@@ -36,13 +38,13 @@ The LLM Parameter Playground lets you:
 
 - Python 3.9+
 - Node.js 16+ (for frontend)
-- Google Gemini API key
+- An OpenRouter API key
 
-### 1. Get Your Gemini API Key
+### 1. Get Your OpenRouter API Key
 
-1. Go to [Google AI Studio](https://aistudio.google.com/app/apikey)
-2. Click "Get API key"
-3. Create a new API key
+1. Go to [OpenRouter Keys](https://openrouter.ai/keys)
+2. Sign in / create an account
+3. Click "Create Key"
 4. Copy the key
 
 ### 2. Setup Backend
@@ -64,14 +66,14 @@ pip install -r requirements.txt
 # Create .env file
 cp .env.example .env
 
-# Edit .env and add your Gemini API key
+# Edit .env and add your OpenRouter API key
 # Windows: notepad .env
 # macOS/Linux: nano .env
 ```
 
 Edit `.env`:
 ```
-GEMINI_API_KEY=your_actual_api_key_here
+OPENROUTER_API_KEY=your_actual_api_key_here
 ```
 
 Run the backend:
@@ -115,7 +117,7 @@ Go to http://localhost:5173 in your browser.
 
 1. **Enter a prompt** in the text area (left side)
 2. **Adjust parameters** using the controls (left sidebar):
-   - Model: Select from available Gemini models
+   - Model: Select from available models (Llama 3.1 8B is the default and reliably honors sampling params)
    - Temperature: Control randomness (0 = deterministic, 2 = chaotic)
    - Top-K: Restrict token pool (lower = more focused)
    - Context Limit: Control how much input context is sent (2K to 32K tokens)
@@ -125,6 +127,8 @@ Go to http://localhost:5173 in your browser.
 5. **Review metrics** (latency, token counts, cost)
 6. **Modify ONE parameter** and run again
 7. **Compare outputs** using the experiment history
+
+> If you pick a model that doesn't support temperature/top-K (e.g. the Gemini 3.6 Flash entry, kept here for comparison), the UI will flag it — that model will ignore those sliders no matter what you set them to.
 
 ### Experiment History
 
@@ -151,12 +155,14 @@ Each run is saved to an in-memory history. Click any experiment in the history l
 - **0.7:** Balanced (default)
 - **2.0:** Very random, highly creative but potentially incoherent
 - **Use case:** Test how randomness affects creativity vs. consistency
+- **Note:** Effects are most visible on open-ended/creative prompts. Short factual prompts often have one dominant token regardless of temperature.
 
 ### Top-K
 - **Range:** 1 to 100
 - **Lower (1-5):** Model only considers top 1-5 most likely tokens (focused)
 - **Higher (40-80):** Model considers more candidates (diverse)
 - **Use case:** Experiment with output diversity and token distribution
+- **Note:** OpenRouter forwards `top_k` only to models that support it; unsupported models ignore it silently and the UI will say so.
 
 ### Input Context Limit
 - **Options:** 2K, 4K, 8K, 16K, 32K tokens
@@ -199,10 +205,10 @@ Keep other params fixed. Try:
 - **Look for:** Quadratic cost relationship
 
 ### Experiment 5: Model Behavior
-Once you add another model (optional):
-- Send identical prompt to both
-- Compare outputs
-- **Observe:** Model personality differences
+Send an identical prompt to a few different models (e.g. Llama 3.1 8B, Mistral 7B, Qwen 2.5 72B):
+- Compare outputs at the same temperature/top-K
+- **Observe:** Model "personality" differences
+- **Bonus:** Try the Gemini 3.6 Flash entry alongside a supported model at the same settings, to see firsthand how it ignores temperature/top-K while the others don't.
 
 ---
 
@@ -213,7 +219,7 @@ llm-playground/
 │
 ├── backend/
 │   ├── main.py              # FastAPI app, endpoints
-│   ├── llm.py               # Gemini API interaction, token handling
+│   ├── llm.py               # OpenRouter API interaction, token handling
 │   ├── models.py            # Pydantic request/response schemas
 │   ├── config.py            # Model configs, defaults
 │   ├── requirements.txt      # Python dependencies
@@ -226,7 +232,7 @@ llm-playground/
 │   │   │   ├── ParameterControls.jsx    # Parameter sliders/selects
 │   │   │   ├── PromptInput.jsx          # Prompt textarea
 │   │   │   ├── OutputDisplay.jsx        # Output display
-│   │   │   ├── MetricsDisplay.jsx       # Token/cost metrics
+│   │   │   ├── MetricsDisplay.jsx       # Token/cost metrics + "param ignored" warnings
 │   │   │   ├── ExperimentHistory.jsx    # History list
 │   │   │   └── Comparison.jsx           # Side-by-side comparison
 │   │   ├── App.jsx           # Main app, state management
@@ -254,11 +260,18 @@ Get available models and their configs.
 **Response:**
 ```json
 {
-  "gemini-1.5-flash": {
-    "display_name": "Gemini 1.5 Flash",
+  "meta-llama/llama-3.1-8b-instruct": {
+    "display_name": "Llama 3.1 8B Instruct",
     "supports_temp": true,
+    "supports_top_k": true,
     "temp_min": 0.0,
     "temp_max": 2.0,
+    ...
+  },
+  "google/gemini-3.6-flash": {
+    "display_name": "Gemini 3.6 Flash (temp/top-k deprecated by Google)",
+    "supports_temp": false,
+    "supports_top_k": false,
     ...
   }
 }
@@ -270,7 +283,7 @@ Get default parameter values.
 **Response:**
 ```json
 {
-  "model": "gemini-1.5-flash",
+  "model": "meta-llama/llama-3.1-8b-instruct",
   "temperature": 0.7,
   "top_k": 40,
   "context_limit": 8000,
@@ -286,7 +299,7 @@ Generate LLM output.
 **Request:**
 ```json
 {
-  "model": "gemini-1.5-flash",
+  "model": "meta-llama/llama-3.1-8b-instruct",
   "prompt": "Explain recursion in one sentence.",
   "temperature": 0.7,
   "top_k": 40,
@@ -299,7 +312,7 @@ Generate LLM output.
 ```json
 {
   "output": "Recursion is when a function calls itself with simpler inputs until reaching a base case.",
-  "model": "gemini-1.5-flash",
+  "model": "meta-llama/llama-3.1-8b-instruct",
   "latency_ms": 1234.5,
   "input_tokens": 15,
   "output_tokens": 20,
@@ -310,16 +323,22 @@ Generate LLM output.
     "top_k": 40,
     "context_limit": 8000,
     "max_output_tokens": 500
+  },
+  "sampling_params_applied": {
+    "temperature": true,
+    "top_k": true
   }
 }
 ```
+
+`sampling_params_applied` tells you whether the selected model actually used `temperature`/`top_k` for this request, or silently ignored them.
 
 ---
 
 ## Metrics
 
 ### Latency
-- Time (in seconds) for the LLM to generate the response
+- Time (in seconds) for the model to generate the response
 - Includes API call overhead
 
 ### Input Tokens
@@ -333,22 +352,25 @@ Generate LLM output.
 
 ### Estimated Cost
 - Calculated based on:
-  - Gemini pricing (per 1M tokens)
-  - Actual token counts from the API
+  - Approximate per-model pricing (per 1M tokens) — OpenRouter's own dashboard has the authoritative per-request cost
+  - Actual token counts from the API's `usage` field
   - Formula: (input_tokens / 1M * input_price) + (output_tokens / 1M * output_price)
 
 ---
 
 ## Error Handling
 
-### "Missing GEMINI_API_KEY"
+### "Missing API key. Set OPENROUTER_API_KEY environment variable"
 Set the key in `.env`:
 ```
-GEMINI_API_KEY=your_key_here
+OPENROUTER_API_KEY=your_key_here
 ```
 
-### "Invalid API key"
-Verify your Gemini API key is correct.
+### "HTTP 401" / "Invalid API key"
+Verify your OpenRouter API key is correct at [openrouter.ai/keys](https://openrouter.ai/keys).
+
+### "HTTP 402" / insufficient credits
+OpenRouter requires credits for most models. Add credits in your OpenRouter account, or pick a free-tier model if available.
 
 ### "Input exceeds context limit"
 The prompt is too long. Either:
@@ -362,12 +384,13 @@ Make sure you ran `python main.py` in the backend directory.
 
 ## Limitations & Notes
 
-1. **Token estimation:** Input token count is estimated (1 token ≈ 4 chars). The backend gets actual counts from Gemini.
+1. **Token estimation:** Input token count is estimated (1 token ≈ 4 chars) before the call; the backend reports actual counts from the API's `usage` field afterward.
 2. **Context truncation:** If input exceeds the selected limit, it's truncated. The UI warns you.
 3. **In-memory history:** Experiments are stored only in the browser's memory. Refresh = lost history.
 4. **No database:** This is intentional for simplicity.
-5. **Pricing:** Estimates are based on public Gemini pricing. Actual charges may vary.
-6. **Rate limiting:** If you run many experiments quickly, you may hit API rate limits.
+5. **Pricing:** Estimates are approximate. Actual charges may vary — check OpenRouter's dashboard for exact costs.
+6. **Rate limiting:** If you run many experiments quickly, you may hit OpenRouter or upstream provider rate limits.
+7. **Parameter support varies by model:** Not every model on OpenRouter honors `temperature`/`top_k` the same way (or at all — see the Gemini 3.6 Flash entry). Check `supports_temp`/`supports_top_k` in `/api/models` or watch for the in-app warning.
 
 ---
 
@@ -375,13 +398,15 @@ Make sure you ran `python main.py` in the backend directory.
 
 ### Add Another Model
 
-1. **backend/config.py:**
+**backend/config.py:**
 ```python
-GEMINI_MODELS = {
+AVAILABLE_MODELS = {
     "existing-model": {...},
-    "new-model": {
+    "provider/new-model-slug": {
+        "or_model_id": "provider/new-model-slug",  # exact OpenRouter model string
         "display_name": "New Model",
         "supports_temp": True,
+        "supports_top_k": True,
         "temp_min": 0.0,
         "temp_max": 2.0,
         # ... other config
@@ -393,12 +418,13 @@ GEMINI_MODELS = {
 }
 ```
 
-2. Make sure the model name matches the actual Gemini model ID.
+Find the exact model slug (and whether it supports `top_k`) on [openrouter.ai/models](https://openrouter.ai/models) — each model's page lists its supported parameters.
 
-### Add Another LLM Provider
+### Add A Non-OpenRouter Provider
 
-1. Create `backend/llm_openai.py` (for OpenAI, or similar)
-2. Update `backend/llm.py` to dispatch based on model name
+If you want to call a provider directly instead of through OpenRouter:
+1. Create `backend/llm_<provider>.py`
+2. Update `backend/llm.py` to dispatch based on model name/provider prefix
 3. Update `backend/config.py` with new model configs
 4. The frontend doesn't need changes
 
@@ -420,15 +446,19 @@ Add a SQLite database:
 - Check browser console for CORS errors
 - Verify firewall allows connections
 
-### Gemini API calls fail
-- Verify API key is correct
+### API calls fail
+- Verify your `OPENROUTER_API_KEY` is correct and has credits
 - Check you haven't exceeded quota/rate limits
-- Ensure model name in config matches real Gemini model IDs
+- Ensure the model slug in `config.py` matches a real OpenRouter model ID (check [openrouter.ai/models](https://openrouter.ai/models))
+
+### Temperature/top-K don't seem to change output
+- Check the `sampling_params_applied` field in the response (or the in-app warning) — the selected model may not support one or both parameters
+- Try a more open-ended/creative prompt — short factual prompts can have one dominant token regardless of temperature
 
 ### Slow responses
 - Large prompts take longer
 - High max output tokens increase latency
-- Gemini may be busy; try again
+- The underlying provider may be busy; try again
 
 ---
 
@@ -441,6 +471,7 @@ This is a personal learning project. Use freely for experimentation.
 ## Questions?
 
 Refer to:
-- [Gemini API docs](https://ai.google.dev)
+- [OpenRouter docs](https://openrouter.ai/docs)
+- [OpenRouter model list](https://openrouter.ai/models)
 - [FastAPI docs](https://fastapi.tiangolo.com)
 - [React docs](https://react.dev)
